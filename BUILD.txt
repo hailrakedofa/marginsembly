@@ -1,0 +1,2 @@
+Marginsembly 0.2.2
+Source and the runnable app are the same files. Extract the folder, read README.md, and use OPEN-WINDOWS.cmd or python3 run.py. Only the local runtime and browser are needed. docs/QA.md lists coverage and limitations.
