@@ -1,6 +1,6 @@
 # Marginsembly · verification report
 
-Release candidate 0.2.1. All sample material is original, fictional text. No private research material, credentials or source files from the user were accessed. No web service or GitHub repository was deployed.
+Release candidate 0.2.2. All sample material is original, fictional text. No private research material, credentials or source files from the user were accessed. These checks run locally; they do not publish a release.
 
 ## What actually ran
 - **Linux, Python 3.12.16:** 13 automated domain, HTTP and SQLite tests, all passed. The tests run real loopback HTTP servers backed by temporary SQLite files. Covered source and theme reference integrity; schema and text limits; unwanted URL schemes; duplicate names; malformed TSV; Markdown literal escaping; stale writes; transactional rollback; rolling 15-version retention; restore; an independently reopened SQLite connection; a two-writer race with one success and one conflict. Changed ordinary Markdown punctuation escaping after the first suite exposed an unnecessarily escaped sentence ending; reran the suite.
@@ -40,6 +40,27 @@ capture under those filters, editing an existing note, unchanged filters on
 return to Evidence, actual JSON downloads before and after reload, and both
 initial and later unfiled capture in a new notebook. All original suites were
 rerun. No schema change or migration is required.
+
+## 0.2.2 notebook identity and filter recovery
+
+The native notebook selector continues to show the open notebook while another
+one loads. A failed read now leaves the selector, editor and saved notebook in
+agreement; selecting the destination again retries. In Evidence, deleting a
+selected source or section clears only the filter that no longer exists.
+Removing a section keeps its notes in Unfiled; other filters and search text
+remain in effect.
+
+The five checks in `tests/workspace_context.py` use temporary stores and real
+Chromium. Four failed on 0.2.1: a failed notebook switch, a switch held in
+flight, deleting the filtered section, and deleting the filtered source. The
+two-tab refresh check already passed and remains covered. The tests check a
+keyboard retry after a 503, focus, persisted notebook selection, actual backups
+from both notebooks, and that opening an editor while a switch is pending
+does not allow a write. After removing the sample's first section, All themes
+shows 5/5 notes and Unfiled shows 3/5; a separate case keeps the valid source
+search, theme and relationship choices when an unused source disappears. The
+error state fits at 320 CSS pixels. All four earlier Chromium scripts, the 13
+unit tests, and the 100-notebook oracle were rerun. No schema changes.
 
 ## Known limits
 No actual Windows, macOS, Firefox, Safari, screen-reader user study, formal accessibility certification, signed installer, disk-failure injection, or independent human adoption study was run. This is a local single-user application, not a hosted multi-user service. Do not infer protection against a compromised local OS. Browser form contents are not saved until the form is submitted. No claim is made that citations are academically correct or that an absence of notes disproves a claim. Reference numbers are generated for the exported notebook, not stable cross-document citation keys.

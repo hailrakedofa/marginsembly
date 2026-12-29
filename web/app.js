@@ -23,7 +23,26 @@ async function save(label,fn){let copy=structuredClone(d());fn(copy);const updat
 function setCurrent(id){try{localStorage.setItem('marginsembly.last',id)}catch(_){}}
 function selectTab(t){tab=t;render();$('#main')?.focus({preventScroll:true})}
 function resetFilters(){q='';sf='';tf='*';rf='';page=0}
-async function openBook(id){book=await api('/'+id);setCurrent(id);tab='Desk';resetFilters();cols=0;workTheme='';render()}
+function reconcileEvidenceFilters(){
+  if(sf&&!src(sf))sf='';
+  if(tf!=='*'&&tf!==''&&!theme(tf))tf='*'
+}
+async function openBook(id){
+  const next=await api('/'+id);
+  if(next.id!==id)throw Error('The local launcher returned a different notebook.');
+  const refocus=document.activeElement?.id==='switch';
+  book=next;setCurrent(id);tab='Desk';resetFilters();cols=0;workTheme='';render();
+  if(refocus)$('#switch').focus({preventScroll:true})
+}
+async function switchNotebook(picker,id){
+  // The selector names the notebook on screen, including while the next GET is pending.
+  picker.value=book.id;
+  if(pendingAction||busy||box.open||id===book.id)return;
+  pendingAction=true;picker.setAttribute('aria-busy','true');flash('Opening notebook…');
+  try{await openBook(id);flash('')}
+  catch(err){flash('Could not switch notebooks. The current notebook is still open. '+err.message)}
+  finally{picker.removeAttribute('aria-busy');pendingAction=false}
+}
 async function created(b){books=await api('');await openBook(b.id)}
 function openNew(){modal('Start a notebook',field('Notebook title','title','','text',true,140)+field('Research question (optional)','question','','area',false,1200),'Create notebook',async v=>{await created(await api('',{doc:{schema:'org.marginsembly.notebook/1',title:v.title,question:v.question,sources:[],themes:[],cards:[]}}));flash('Notebook created. Add a source to start collecting evidence.')})}
 function welcome(){
@@ -55,7 +74,7 @@ function outline(){return heading('Manuscript','Working draft','Write your own s
 function sources(){return heading('Collection','Sources','Use materials you already have. URLs are optional and never fetched by the app.')+action('esource','＋ Add source','','primary')+(d().sources.length?d().sources.map(s=>'<article class="card source-entry"><span class="ref">'+sourceKey(s.id)+'</span><div><h3>'+esc(sourceLabel(s))+'</h3><p class="muted">'+esc(s.by||'No author or context entered.')+'</p>'+(s.url?'<p><a target="_blank" rel="noreferrer" href="'+esc(s.url)+'">Open original source ↗</a></p>':'')+'<div class="actions">'+action('srcnotes',notes().filter(c=>c.source===s.id).length+' cards',s.id,'',sourceLabel(s)===s.title?'':'View evidence from '+sourceLabel(s))+action('esource','Edit source',s.id,'',sourceLabel(s)===s.title?'':'Edit source: '+sourceLabel(s))+action('dsource','Remove',s.id,'quiet small danger',sourceLabel(s)===s.title?'':'Remove source: '+sourceLabel(s))+'</div></div></article>').join(''):'<p class="empty">Start with a document title, interview, or log. Add page and time markers on each evidence card.</p>')}
 function historyPage(){return heading('Recovery','Version history','Restore any of the last 15 saved versions of this notebook. Restoring creates a new version, so you can undo it.')+'<p>Current version: '+book.rev+'</p><div id="versions"><p>Loading history…</p></div>'}
 async function getHistory(){const id=book.id;try{let rows=await api('/'+id+'/history');if(book?.id!==id||tab!=='History')return;$('#versions').innerHTML=rows.length?rows.map(r=>'<article class="card between"><div><strong>Version '+r.rev+'</strong><p class="muted">Before: '+esc(r.label)+' · '+esc(new Date(r.date).toLocaleString())+'</p></div>'+action('restore','Restore version '+r.rev,String(r.rev))+'</article>').join(''):'<p class="empty">Previous versions appear after your first edit.</p>'}catch(e){if(book?.id!==id||tab!=='History')return;$('#versions').innerHTML='<p>Could not read version history. Your saved notes have not been changed.</p>'+action('retryhistory','Try history again');flash(e.message)}}
-function render(){if(!book){app.innerHTML=welcome();return}app.innerHTML='<div class="layout">'+nav()+'<main id="main" class="view-'+tab.toLowerCase()+'" tabindex="-1">'+({Desk:desk,Evidence:evidence,Matrix:matrix,Draft:outline,Sources:sources,History:historyPage}[tab])()+'</main></div>';if(tab==='History')getHistory()}
+function render(){if(!book){app.innerHTML=welcome();return}reconcileEvidenceFilters();app.innerHTML='<div class="layout">'+nav()+'<main id="main" class="view-'+tab.toLowerCase()+'" tabindex="-1">'+({Desk:desk,Evidence:evidence,Matrix:matrix,Draft:outline,Sources:sources,History:historyPage}[tab])()+'</main></div>';if(tab==='History')getHistory()}
 function editSource(id){let s=src(id)||{title:'',by:'',url:''};modal(id?'Edit source: '+sourceLabel(s):'Add a source',field('Source title','title',s.title,'text',true)+field('Author, date, or context','by',s.by)+field('Original URL (optional)','url',s.url,'url',false,1800),id?'Save source':'Add source',async v=>save(id?'Edit source':'Add source',p=>{if(id)Object.assign(find(p.sources,id),v);else p.sources.push({id:uid(),...v})}))}
 function editTheme(id){let t=theme(id)||{title:'',draft:''};modal(id?'Edit section':'Add a theme / section',field('Theme or section title','title',t.title,'text',true)+field('Your synthesis (optional)','draft',t.draft,'area',false,18000),'Save section',async v=>save(id?'Edit section':'Add section',p=>{if(id)Object.assign(find(p.themes,id),v);else p.themes.push({id:uid(),...v})}))}
 // New cards opened from the reading desk use its rendered theme, never the Evidence filters.
@@ -67,7 +86,7 @@ function applySnapshot(s){
   if(book.rev===s.rev)return;
   book={id:s.id,rev:s.rev,date:s.date,doc:s.doc};
   const old=find(books,s.id);if(old)Object.assign(old,{title:s.doc.title,rev:s.rev,date:s.date});
-  if(sf&&!src(sf))sf='';if(tf!=='*'&&tf!==''&&!theme(tf))tf='*';render()
+  render()
 }
 async function latestExport(id,format){
   const snap=await api('/'+id+(format==='markdown'?'/export':''));
@@ -130,7 +149,7 @@ async function handle(a,id){
 }
 app.addEventListener('click',async e=>{let b=e.target.closest('[data-do]');if(!b||busy||pendingAction||box.open)return;pendingAction=true;flash('');try{await handle(b.dataset.do,b.dataset.id||'')}catch(err){flash((['backup','export','preview'].includes(b.dataset.do)?'Export failed. No file downloaded. ':'')+err.message)}finally{pendingAction=false}});
 app.addEventListener('input',e=>{if(e.target.id==='query'){q=e.target.value;page=0;$('#matches').innerHTML=evidenceResults()}});
-app.addEventListener('change',async e=>{const v=e.target.value;try{if(e.target.id==='desk-theme'){workTheme=v;render();$('#desk-theme')?.focus();return}if(e.target.id==='switch'){if(pendingAction||busy||box.open){e.target.value=book.id;return}pendingAction=true;try{return await openBook(v)}finally{pendingAction=false}}if(e.target.id==='sourceFilter')sf=v;else if(e.target.id==='themeFilter')tf=v;else if(e.target.id==='roleFilter')rf=v;else return;page=0;$('#matches').innerHTML=evidenceResults()}catch(err){flash(err.message)}});
+app.addEventListener('change',async e=>{const v=e.target.value;try{if(e.target.id==='desk-theme'){workTheme=v;render();$('#desk-theme')?.focus();return}if(e.target.id==='switch')return await switchNotebook(e.target,v);if(e.target.id==='sourceFilter')sf=v;else if(e.target.id==='themeFilter')tf=v;else if(e.target.id==='roleFilter')rf=v;else return;page=0;$('#matches').innerHTML=evidenceResults()}catch(err){flash(err.message)}});
 $('#importer').onchange=async e=>{let f=e.target.files[0];e.target.value='';if(!f)return;if(pendingAction||box.open){flash('Finish the current action, then import the backup.');return}pendingAction=true;try{if(f.size>2065536)throw Error('Backup exceeds the 2 MB import limit.');let data=JSON.parse(await f.text());if(!data||data.schema!=='org.marginsembly.notebook/1')throw Error('Not a supported Marginsembly backup.');modal('Import a separate notebook','<p><strong>'+esc(data.title)+'</strong></p><p>No existing notebook will be overwritten. History is not included in portable backups.</p>','Import copy',async()=>{await created(await api('',{doc:data}));flash('Imported as a separate notebook.')})}catch(err){flash(err.message)}finally{pendingAction=false}};
 async function boot(){try{books=await api('');let last;try{last=localStorage.getItem('marginsembly.last')}catch(_){}if(books.length)await openBook((find(books,last)||books[0]).id);else render()}catch(err){app.innerHTML='<main id="main" tabindex="-1" class="welcome"><h1>Could not open your notebooks</h1><p>Check that the local launcher is running, then try again. No notebook was changed.</p>'+action('retryboot','Try again','','primary')+'</main>';flash(err.message)}}
 boot();
